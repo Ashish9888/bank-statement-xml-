@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bank2Tally XML Converter — Universal Bank Statement to Tally Prime</title>
+
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- SheetJS for Excel (.xlsx/.xls) and CSV -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <!-- PDF.js for local client-side PDF extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .dropzone-active {
+      border-color: #4f46e5 !important;
+      background-color: #eef2ff !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-inner">
+          <i data-lucide="arrow-left-right" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-base sm:text-lg tracking-tight">Bank2Tally <span class="text-indigo-400">XML</span></h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              100% Client-Side &amp; Zero Storage
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Universal Indian Bank Statement to Tally Prime XML Converter</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button id="btnLoadDummy" type="button" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+          <span>Load Dummy Sample</span>
+        </button>
+
+        <button id="btnPasteModal" type="button" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+          <i data-lucide="clipboard-paste" class="w-4 h-4 text-indigo-400"></i>
+          <span class="hidden md:inline">Paste Rows</span>
+        </button>
+
+        <button id="btnTallyGuide" type="button" class="px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+          <i data-lucide="help-circle" class="w-4 h-4 text-sky-400"></i>
+          <span class="hidden sm:inline">Tally Guide</span>
+        </button>
+
+        <!-- Download Menu -->
+        <div class="relative">
+          <button id="btnDownloadMenu" type="button" disabled class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white shadow transition flex items-center gap-2">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Export</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+          </button>
+
+          <div id="downloadDropdown" class="hidden absolute right-0 mt-2 w-60 rounded-xl bg-white text-slate-800 shadow-xl border border-slate-200 py-1.5 z-50">
+            <button id="exportTallyXml" type="button" class="w-full px-4 py-2.5 text-left hover:bg-indigo-50 flex items-center justify-between group transition">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-mono text-xs font-bold">&lt;/&gt;</div>
+                <div>
+                  <div class="text-sm font-semibold text-slate-900 group-hover:text-indigo-700">Download Tally XML</div>
+                  <div class="text-[11px] text-slate-500">Tally Prime / ERP 9 Vouchers</div>
+                </div>
+              </div>
+              <i data-lucide="download" class="w-4 h-4 text-slate-400 group-hover:text-indigo-600"></i>
+            </button>
+
+            <button id="exportExcel" type="button" class="w-full px-4 py-2.5 text-left hover:bg-emerald-50 flex items-center justify-between group transition">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-mono text-xs font-bold">XLS</div>
+                <div>
+                  <div class="text-sm font-semibold text-slate-900 group-hover:text-emerald-700">Cleaned Excel (.xlsx)</div>
+                  <div class="text-[11px] text-slate-500">Formatted Ledger Sheet</div>
+                </div>
+              </div>
+              <i data-lucide="download" class="w-4 h-4 text-slate-400 group-hover:text-emerald-600"></i>
+            </button>
+
+            <button id="exportCsv" type="button" class="w-full px-4 py-2.5 text-left hover:bg-slate-50 flex items-center justify-between group transition">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center font-mono text-xs font-bold">CSV</div>
+                <div>
+                  <div class="text-sm font-semibold text-slate-900">CSV Format</div>
+                  <div class="text-[11px] text-slate-500">Comma-Separated Values</div>
+                </div>
+              </div>
+              <i data-lucide="download" class="w-4 h-4 text-slate-400 group-hover:text-slate-700"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- KPI Summary Bar -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+          <span>Opening Bal.</span>
+          <button id="btnEditOpening" type="button" class="text-indigo-600 hover:underline text-[11px] font-semibold">Edit</button>
+        </div>
+        <div id="statOpening" class="font-mono text-sm sm:text-base font-bold text-slate-800 tabular-nums">₹0.00</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 mb-1">Total Debits (Dr)</div>
+        <div id="statDebit" class="font-mono text-sm sm:text-base font-bold text-rose-600 tabular-nums">₹0.00</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 mb-1">Total Credits (Cr)</div>
+        <div id="statCredit" class="font-mono text-sm sm:text-base font-bold text-emerald-600 tabular-nums">₹0.00</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 mb-1">Closing Bal.</div>
+        <div id="statClosing" class="font-mono text-sm sm:text-base font-bold text-slate-900 tabular-nums">₹0.00</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 mb-1">Voucher Counts</div>
+        <div class="flex items-baseline gap-2">
+          <span id="statCount" class="font-mono text-sm sm:text-base font-bold text-indigo-600 tabular-nums">0</span>
+          <span id="statBreakdown" class="text-[11px] text-slate-400 truncate">0 Pay · 0 Rec · 0 Con</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 mb-1">Statement Status</div>
+        <div id="statReconBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span>No Data Loaded</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Layout -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+      <!-- LEFT COLUMN: Upload, Tally Configuration & Keyword Auto-Rules -->
+      <aside class="xl:col-span-4 space-y-4">
+
+        <!-- 1. Statement Upload Card -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="file-up" class="w-4 h-4 text-indigo-600"></i>
+              <span>1. Upload Bank Statement</span>
+            </h2>
+            <span id="loadedFileBadge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 truncate max-w-[160px]"></span>
+          </div>
+
+          <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-xl p-5 text-center cursor-pointer transition bg-slate-50/70">
+            <input type="file" id="fileInput" accept=".pdf,.xlsx,.xls,.csv,.txt" class="hidden" />
+            <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-2.5">
+              <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-800">Drop PDF, Excel (.xlsx/.xls), or CSV here</p>
+            <p class="text-xs text-slate-500 mt-1">Supports SBI, HDFC, ICICI, Axis, Kotak, PNB, Bank of Baroda, Canara, Union Bank, Yes Bank, IndusInd, IDFC, Federal, AU &amp; IOB</p>
+            <div class="mt-3 flex items-center justify-center gap-2">
+              <span class="px-3 py-1 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-700 shadow-sm">Select File</span>
+              <button type="button" id="btnTriggerColumnMapper" class="hidden px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-xs font-medium text-amber-800 hover:bg-amber-100">
+                Column Mapper
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Tally Ledger Configuration Card -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="settings-2" class="w-4 h-4 text-indigo-600"></i>
+              <span>2. Tally Ledger Configuration</span>
+            </h2>
+            <span class="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium border border-emerald-200">
+              No Duplicate Banks
+            </span>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <label for="cfgCompanyName" class="block text-xs font-semibold text-slate-700 mb-1">
+                Tally Company Name <span class="text-slate-400 font-normal">(Optional)</span>
+              </label>
+              <input type="text" id="cfgCompanyName" value="" placeholder="e.g. ABC Enterprises" autocomplete="off"
+                class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+            </div>
+
+            <div>
+              <label for="cfgBankLedger" class="block text-xs font-semibold text-slate-700 mb-1">
+                Existing Bank Ledger in Tally <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="cfgBankLedger" value="" placeholder="e.g. HDFC Bank / SBI / ICICI Bank" autocomplete="off"
+                class="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-indigo-50/20" />
+              <p class="text-[11px] text-slate-500 mt-1">Must match your existing Tally Bank Ledger name exactly so Tally never creates a new bank ledger.</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="cfgBankName" class="block text-xs font-medium text-slate-600 mb-1">Bank Name <span class="text-slate-400">(Ref)</span></label>
+                <input type="text" id="cfgBankName" value="" placeholder="e.g. HDFC Bank" autocomplete="off"
+                  class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="cfgAccountNo" class="block text-xs font-medium text-slate-600 mb-1">Account No. <span class="text-slate-400">(Ref)</span></label>
+                <input type="text" id="cfgAccountNo" value="" placeholder="e.g. 502000481920" autocomplete="off"
+                  class="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100">
+              <label for="cfgSuspenseLedger" class="block text-xs font-semibold text-slate-700 mb-1">
+                Default Suspense Ledger <span class="text-slate-400 font-normal">(All Unmapped Rows)</span>
+              </label>
+              <div class="flex gap-2">
+                <input type="text" id="cfgSuspenseLedger" value="Suspense A/c" autocomplete="off"
+                  class="flex-1 px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <button id="btnApplyDefaultLedger" type="button" title="Reset all unmapped rows to this default ledger"
+                  class="px-2.5 py-2 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition">
+                  Re-apply
+                </button>
+              </div>
+              <label class="mt-2 flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="cfgCreateSuspenseMaster" checked class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500" />
+                <span class="text-xs text-slate-600">Create <code class="text-slate-800 font-mono bg-slate-100 px-1 rounded">Suspense A/c</code> master if missing</span>
+              </label>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input type="checkbox" id="cfgContraCash" checked class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500" />
+                  <span class="text-xs font-semibold text-slate-700">Auto-detect Cash Withdrawals as Contra</span>
+                </label>
+              </div>
+              <div id="cashLedgerRow" class="flex items-center gap-2 pl-6">
+                <span class="text-xs text-slate-500">Cash Ledger (for Contra):</span>
+                <input type="text" id="cfgCashLedger" value="Cash" autocomplete="off"
+                  class="flex-1 px-2.5 py-1 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Keyword Auto-Rule Builder (In-Memory Only) -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="wand-2" class="w-4 h-4 text-purple-600"></i>
+              <span>3. Keyword Auto-Rules <span class="text-xs font-normal text-slate-400">(Optional)</span></span>
+            </h2>
+            <button id="btnRunRules" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1">
+              <i data-lucide="play" class="w-3 h-3"></i> Apply Rules
+            </button>
+          </div>
+          <p class="text-xs text-slate-500">Auto-map recurring narrations to existing Tally ledgers. All unmatched rows stay in <strong>Suspense A/c</strong>.</p>
+
+          <div class="flex gap-1.5">
+            <input type="text" id="ruleKeywordInput" placeholder="Keyword (e.g. ALPHA)" autocomplete="off"
+              class="w-1/2 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <input type="text" id="ruleLedgerInput" placeholder="Tally Ledger Name" autocomplete="off"
+              class="w-1/2 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="btnAddRule" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium shrink-0">
+              + Add
+            </button>
+          </div>
+
+          <div id="rulesList" class="space-y-1.5 max-h-36 overflow-y-auto">
+            <!-- Populated dynamically in memory -->
+          </div>
+        </div>
+
+      </aside>
+
+      <!-- RIGHT COLUMN: Voucher & Ledger Mapping Table -->
+      <section class="xl:col-span-8 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col min-h-[600px]">
+
+        <!-- Table Toolbar -->
+        <div class="p-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60 rounded-t-xl">
+          <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+            <div class="relative flex-1 max-w-xs">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="searchInput" placeholder="Search narration, ref, ledger..." autocomplete="off"
+                class="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+
+            <select id="filterType" class="px-2.5 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="ALL">All Vouchers</option>
+              <option value="Payment">Payment</option>
+              <option value="Receipt">Receipt</option>
+              <option value="Contra">Contra</option>
+            </select>
+          </div>
+
+          <!-- Bulk Action Bar -->
+          <div id="bulkActionBar" class="hidden flex-wrap items-center gap-2 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-lg">
+            <span id="selectedCountLabel" class="text-xs font-semibold text-indigo-800">0 selected</span>
+            <input type="text" id="bulkLedgerInput" placeholder="Bulk Assign Ledger..." autocomplete="off"
+              class="px-2.5 py-1 text-xs rounded border border-indigo-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 w-36" />
+            <button id="btnBulkAssign" type="button" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">
+              Assign
+            </button>
+            <select id="bulkVchSelect" class="px-2 py-1 text-xs rounded border border-indigo-300 bg-white focus:outline-none">
+              <option value="">Change Voucher...</option>
+              <option value="Payment">Payment</option>
+              <option value="Receipt">Receipt</option>
+              <option value="Contra">Contra</option>
+            </select>
+            <button id="btnBulkDelete" type="button" title="Delete Selected Rows" class="p-1 rounded hover:bg-rose-100 text-rose-600">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btnAddRow" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Row
+            </button>
+            <button id="btnClearAll" type="button" class="hidden px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-medium text-rose-700">
+              Clear All
+            </button>
+          </div>
+        </div>
+
+        <!-- Clean Empty State on Initial Load -->
+        <div id="emptyState" class="flex-1 flex flex-col items-center justify-center p-10 text-center">
+          <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mb-4 border border-indigo-100">
+            <i data-lucide="file-spreadsheet" class="w-8 h-8"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800">Upload a Bank Statement to Begin</h3>
+          <p class="text-xs sm:text-sm text-slate-500 max-w-md mt-1.5 leading-relaxed">
+            Drop any Indian bank statement in <strong>PDF</strong>, <strong>Excel (.xlsx/.xls)</strong>, or <strong>CSV</strong> format on the left, paste rows directly, or click <strong>Load Dummy Sample</strong> to test with randomly generated synthetic entries.
+          </p>
+          <div class="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button type="button" onclick="document.getElementById('fileInput').click()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-2">
+              <i data-lucide="upload" class="w-4 h-4"></i> Upload PDF / Excel / CSV
+            </button>
+            <button type="button" onclick="document.getElementById('btnLoadDummy').click()" class="px-4 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Load Dummy Sample
+            </button>
+          </div>
+        </div>
+
+        <!-- Transactions Table -->
+        <div id="tableWrapper" class="hidden flex-1 overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-2.5 px-3 w-8">
+                  <input type="checkbox" id="selectAllCheckbox" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                </th>
+                <th class="py-2.5 px-2 w-10">#</th>
+                <th class="py-2.5 px-2.5 w-28">Date</th>
+                <th class="py-2.5 px-2.5 w-24">Voucher</th>
+                <th class="py-2.5 px-3 min-w-[230px]">Narration / Description</th>
+                <th class="py-2.5 px-2.5 w-28">Chq / Ref</th>
+                <th class="py-2.5 px-2.5 w-24">Mode</th>
+                <th class="py-2.5 px-2.5 min-w-[165px]">Tally Ledger (Dr/Cr)</th>
+                <th class="py-2.5 px-3 text-right w-28">Withdrawal (Dr)</th>
+                <th class="py-2.5 px-3 text-right w-28">Deposit (Cr)</th>
+                <th class="py-2.5 px-3 text-right w-32">Balance</th>
+                <th class="py-2.5 px-2 w-9"></th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y divide-slate-100 text-xs sm:text-[13px]">
+              <!-- Injected dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table Footer -->
+        <div id="tableFooter" class="hidden p-3.5 border-t border-slate-200 bg-slate-50/80 rounded-b-xl flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-slate-500">
+            Showing <span id="visibleCount" class="font-semibold text-slate-800">0</span> of <span id="totalCountFooter" class="font-semibold text-slate-800">0</span> vouchers
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="exportToExcel()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i> Export Excel
+            </button>
+            <button type="button" onclick="exportToTallyXML()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5">
+              <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i> Download Tally XML
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- MODAL 1: Column Mapper Modal -->
+  <div id="columnMapperModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="columns" class="w-4 h-4 text-indigo-600"></i>
+          <span>Map Statement Columns</span>
+        </h3>
+        <button type="button" onclick="closeModal('columnMapperModal')" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <p class="text-xs text-slate-600">Select which columns correspond to Date, Narration, Withdrawal (Dr), and Deposit (Cr).</p>
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Header Row</label>
+            <select id="mapHeaderRow" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Date Column *</label>
+            <select id="mapColDate" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+          <div class="col-span-2">
+            <label class="block font-semibold text-slate-700 mb-1">Narration / Description Column *</label>
+            <select id="mapColDesc" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Cheque / Ref No. Column</label>
+            <select id="mapColRef" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Balance Column (Optional)</label>
+            <select id="mapColBal" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Withdrawal / Debit (Dr) *</label>
+            <select id="mapColDr" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Deposit / Credit (Cr) *</label>
+            <select id="mapColCr" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+          <div class="col-span-2">
+            <label class="block font-semibold text-slate-700 mb-1">Dr/Cr Indicator Column (If single Amount column is used)</label>
+            <select id="mapColType" class="w-full p-2 rounded-lg border border-slate-300"></select>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('columnMapperModal')" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
+        <button type="button" id="btnApplyColumnMap" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Apply Mapping</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Paste Raw Data Modal -->
+  <div id="pasteModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="clipboard-paste" class="w-4 h-4 text-indigo-600"></i>
+          <span>Paste Bank Statement Rows</span>
+        </h3>
+        <button type="button" onclick="closeModal('pasteModal')" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-slate-600">Copy rows from Excel, Google Sheets, or NetBanking (including column headers) and paste below:</p>
+        <textarea id="pasteTextarea" rows="9" placeholder="Date&#9;Description&#9;Cheque No&#9;Debit&#9;Credit&#9;Balance&#10;02-04-2026&#9;NEFT/UTR8492018472/ALPHA TRADERS&#9;&#9;25000.00&#9;&#9;175000.00&#10;05-04-2026&#9;UPI/492018472910/vendor@okaxis&#9;&#9;&#9;48000.00&#9;223000.00"
+          class="w-full p-3 text-xs font-mono rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('pasteModal')" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
+        <button type="button" id="btnParsePasted" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Parse &amp; Load</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Edit Opening Balance Modal -->
+  <div id="openingBalModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="font-bold text-sm text-slate-900">Set Opening Balance</h3>
+        <button type="button" onclick="closeModal('openingBalModal')" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-slate-500">Enter a negative amount for Overdraft / Cr balance (e.g. <code class="font-mono">-125000.00</code>).</p>
+        <input type="number" step="0.01" id="inputOpeningBal" class="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('openingBalModal')" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700">Cancel</button>
+        <button type="button" id="btnSaveOpeningBal" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Save &amp; Recalculate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Tally Import Guide -->
+  <div id="tallyGuideModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i data-lucide="book-open" class="w-4 h-4 text-indigo-400"></i>
+          <span>How to Import Bank XML into Tally Prime / ERP 9</span>
+        </h3>
+        <button type="button" onclick="closeModal('tallyGuideModal')" class="text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs sm:text-sm text-slate-700 leading-relaxed">
+        <div class="flex gap-3">
+          <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">1</span>
+          <div><strong>Enter Your Exact Tally Bank Ledger:</strong> Type your existing bank ledger name (e.g. <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono text-xs">HDFC Bank Current A/c</code>) in the left panel. Tally will post directly into that ledger without creating duplicates.</div>
+        </div>
+        <div class="flex gap-3">
+          <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">2</span>
+          <div><strong>Verify Tally Current Period:</strong> Open your company in Tally Prime and press <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-xs font-mono">Alt + F2</kbd> so the active period includes all voucher dates.</div>
+        </div>
+        <div class="flex gap-3">
+          <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">3</span>
+          <div><strong>Import Vouchers:</strong> Press <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-xs font-mono">Alt + O</kbd> (Import) &rarr; <strong>Transactions</strong> &rarr; File Format: <strong>XML</strong> &rarr; select your downloaded <code class="font-mono text-xs">.xml</code> file and press <strong>Enter</strong>.</div>
+        </div>
+        <div class="flex gap-3">
+          <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">4</span>
+          <div><strong>Reconcile Suspense A/c:</strong> Unmapped transactions are posted to <strong>Suspense A/c</strong> with complete bank narrations and <code class="font-mono text-xs">BANKALLOCATIONS.LIST</code> instrument metadata ready for BRS.</div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button type="button" onclick="closeModal('tallyGuideModal')" class="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Configure PDF.js Worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // Strict In-Memory Application State (Zero localStorage / sessionStorage)
+    const state = {
+      transactions: [],
+      openingBalance: 0,
+      hasCustomOpening: false,
+      rawGrid: [],
+      detectedColMap: null,
+      rules: [],
+      fileNameBase: 'Bank_Statement'
+    };
+
+    lucide.createIcons();
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeXml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;')
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+    }
+
+    function formatINR(num) {
+      const n = Number(num) || 0;
+      const sign = n < 0 ? '-' : '';
+      const abs = Math.abs(n).toFixed(2);
+      const [intPart, decPart] = abs.split('.');
+      let lastThree = intPart.slice(-3);
+      const otherNumbers = intPart.slice(0, -3);
+      if (otherNumbers !== '') {
+        lastThree = ',' + lastThree;
+      }
+      const formatted = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree + '.' + decPart;
+      return `${sign}₹${formatted}`;
+    }
+
+    function parseAmount(val) {
+      if (typeof val === 'number') return isNaN(val) ? 0 : val;
+      if (!val) return 0;
+      let s = String(val).trim();
+      if (!s || s === '-' || s === '--') return 0;
+      const isNeg = s.startsWith('-') || (s.startsWith('(') && s.endsWith(')'));
+      s = s.replace(/[^0-9.-]/g, '');
+      const num = parseFloat(s);
+      if (isNaN(num)) return 0;
+      return isNeg && num > 0 ? -num : num;
+    }
+
+    // Universal Indian Date Parser -> { iso: 'YYYYMMDD', display: 'DD-MM-YYYY' }
+    function parseIndianDate(raw) {
+      if (!raw) return null;
+      if (raw instanceof Date && !isNaN(raw)) {
+        const y = raw.getFullYear();
+        const m = String(raw.getMonth() + 1).padStart(2, '0');
+        const d = String(raw.getDate()).padStart(2, '0');
+        return { iso: `${y}${m}${d}`, display: `${d}-${m}-${y}` };
+      }
+      if (typeof raw === 'number' && raw > 25000 && raw < 75000) {
+        const utcDays = Math.floor(raw - 25569);
+        const date = new Date(utcDays * 86400 * 1000);
+        if (!isNaN(date)) {
+          const y = date.getUTCFullYear();
+          const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+          const d = String(date.getUTCDate()).padStart(2, '0');
+          return { iso: `${y}${m}${d}`, display: `${d}-${m}-${y}` };
+        }
+      }
+
+      let s = String(raw).trim().replace(/\s+/g, ' ');
+      const months = {
+        jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+        jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+      };
+
+      // DD-MMM-YYYY or DD/MMM/YYYY or DD MMM YYYY
+      let m1 = s.match(/^(\d{1,2})[-\/\s.]([A-Za-z]{3,9})[-\/\s.,]+(\d{2,4})/);
+      if (m1) {
+        const d = m1[1].padStart(2, '0');
+        const monKey = m1[2].slice(0, 3).toLowerCase();
+        const m = months[monKey];
+        let y = m1[3];
+        if (y.length === 2) y = '20' + y;
+        if (m) return { iso: `${y}${m}${d}`, display: `${d}-${m}-${y}` };
+      }
+
+      // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+      let m2 = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);
+      if (m2) {
+        const d = m2[1].padStart(2, '0');
+        const m = m2[2].padStart(2, '0');
+        let y = m2[3];
+        if (y.length === 2) y = '20' + y;
+        if (Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31) {
+          return { iso: `${y}${m}${d}`, display: `${d}-${m}-${y}` };
+        }
+      }
+
+      // YYYY-MM-DD or YYYY/MM/DD
+      let m3 = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+      if (m3) {
+        const y = m3[1];
+        const m = m3[2].padStart(2, '0');
+        const d = m3[3].padStart(2, '0');
+        return { iso: `${y}${m}${d}`, display: `${d}-${m}-${y}` };
+      }
+
+      return null;
+    }
+
+    function detectPaymentMode(narration, refNo) {
+      const text = `${narration} ${refNo}`.toUpperCase();
+      if (text.includes('NEFT')) return 'NEFT';
+      if (text.includes('IMPS') || text.includes('MMT/')) return 'IMPS';
+      if (text.includes('UPI')) return 'UPI';
+      if (text.includes('RTGS')) return 'RTGS';
+      if (text.includes('CLG/') || text.includes('CHQ') || text.includes('CHEQUE') || (/^\d{5,8}$/.test(String(refNo).trim()))) return 'Cheque';
+      return 'Others';
+    }
+
+    // Classify Voucher Type (Payment / Receipt / Contra) & Tally Ledger (Suspense A/c / Cash / Keyword Match)
+    function classifyTransaction(tx) {
+      const suspenseLedger = document.getElementById('cfgSuspenseLedger').value.trim() || 'Suspense A/c';
+      const useContraCash = document.getElementById('cfgContraCash').checked;
+      const cashLedger = document.getElementById('cfgCashLedger').value.trim() || 'Cash';
+      const upperNarr = (tx.narration || '').toUpperCase();
+
+      const isCashWithdrawal = tx.debit > 0 && useContraCash && (
+        upperNarr.includes('CASH PAID') ||
+        upperNarr.includes('ATM WDL') ||
+        upperNarr.includes('ATM CASH') ||
+        upperNarr.includes('SELF CASH') ||
+        upperNarr.includes('SELF CHQ') ||
+        upperNarr.includes('CASH WITHDRAWAL')
+      );
+
+      if (isCashWithdrawal) {
+        tx.vchType = 'Contra';
+        if (!tx.isCustomMapped) tx.ledger = cashLedger;
+        return;
+      }
+
+      tx.vchType = tx.credit > 0 ? 'Receipt' : 'Payment';
+
+      if (!tx.isCustomMapped) {
+        let matchedLedger = null;
+        for (const rule of state.rules) {
+          if (rule.keyword && upperNarr.includes(rule.keyword.toUpperCase())) {
+            matchedLedger = rule.ledger;
+            break;
+          }
+        }
+        tx.ledger = matchedLedger || suspenseLedger;
+        if (matchedLedger && matchedLedger.toLowerCase() === cashLedger.toLowerCase()) {
+          tx.vchType = 'Contra';
+        }
+      }
+    }
+
+    function recalculateLedger() {
+      const txs = state.transactions;
+      if (txs.length === 0) {
+        updateSummaryUI(0, 0, 0, 0, 0, false);
+        return;
+      }
+
+      if (!state.hasCustomOpening) {
+        const first = txs[0];
+        if (first.hasStatementBalance) {
+          state.openingBalance = Number((first.statementBalance + first.debit - first.credit).toFixed(2));
+        } else {
+          state.openingBalance = 0;
+        }
+      }
+
+      let running = state.openingBalance;
+      let totalDr = 0;
+      let totalCr = 0;
+
+      txs.forEach(tx => {
+        totalDr += tx.debit;
+        totalCr += tx.credit;
+        running = Number((running - tx.debit + tx.credit).toFixed(2));
+        tx.balance = running;
+      });
+
+      const lastTx = txs[txs.length - 1];
+      const isReconciled = lastTx.hasStatementBalance
+        ? Math.abs(lastTx.statementBalance - running) < 0.05
+        : true;
+
+      updateSummaryUI(state.openingBalance, totalDr, totalCr, running, txs.length, isReconciled, lastTx.hasStatementBalance);
+    }
+
+    function updateSummaryUI(openBal, totalDr, totalCr, closeBal, count, isRecon, hasStmtBal = false) {
+      document.getElementById('statOpening').textContent = formatINR(openBal);
+      document.getElementById('statDebit').textContent = formatINR(totalDr);
+      document.getElementById('statCredit').textContent = formatINR(totalCr);
+      document.getElementById('statClosing').textContent = formatINR(closeBal);
+      document.getElementById('statCount').textContent = count;
+
+      const payCount = state.transactions.filter(t => t.vchType === 'Payment').length;
+      const recCount = state.transactions.filter(t => t.vchType === 'Receipt').length;
+      const conCount = state.transactions.filter(t => t.vchType === 'Contra').length;
+      document.getElementById('statBreakdown').textContent = `${payCount} Pay · ${recCount} Rec · ${conCount} Con`;
+
+      const badge = document.getElementById('statReconBadge');
+      if (count === 0) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>No Data Loaded</span>`;
+      } else if (isRecon) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>${hasStmtBal ? 'Reconciled' : 'Ready for XML'}</span>`;
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>Verify Opening Bal</span>`;
+      }
+
+      document.getElementById('btnDownloadMenu').disabled = count === 0;
+    }
+
+    function renderRules() {
+      const container = document.getElementById('rulesList');
+      if (state.rules.length === 0) {
+        container.innerHTML = `<div class="text-[11px] text-slate-400 italic py-1">No keyword rules defined. All non-cash rows default to Suspense A/c.</div>`;
+        return;
+      }
+      container.innerHTML = state.rules.map(r => `
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+          <div class="truncate pr-2">
+            <span class="font-mono text-[11px] bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-700">${escapeHtml(r.keyword)}</span>
+            <span class="text-slate-400 mx-1">&rarr;</span>
+            <span class="font-semibold text-indigo-700">${escapeHtml(r.ledger)}</span>
+          </div>
+          <button type="button" onclick="removeRule('${r.id}')" class="text-slate-400 hover:text-rose-600">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    window.removeRule = function(id) {
+      state.rules = state.rules.filter(r => r.id !== id);
+      renderRules();
+    };
+
+    function renderTable() {
+      const search = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filter = document.getElementById('filterType').value;
+      const defaultSuspense = (document.getElementById('cfgSuspenseLedger').value.trim() || 'Suspense A/c').toLowerCase();
+
+      const emptyState = document.getElementById('emptyState');
+      const tableWrapper = document.getElementById('tableWrapper');
+      const tableFooter = document.getElementById('tableFooter');
+      const btnClearAll = document.getElementById('btnClearAll');
+
+      if (state.transactions.length === 0) {
+        emptyState.classList.remove('hidden');
+        tableWrapper.classList.add('hidden');
+        tableFooter.classList.add('hidden');
+        btnClearAll.classList.add('hidden');
+        updateBulkBar();
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      tableWrapper.classList.remove('hidden');
+      tableFooter.classList.remove('hidden');
+      btnClearAll.classList.remove('hidden');
+
+      const filtered = state.transactions.filter(tx => {
+        if (filter !== 'ALL' && tx.vchType !== filter) return false;
+        if (search) {
+          const hay = `${tx.dateDisplay} ${tx.narration} ${tx.refNo} ${tx.ledger} ${tx.mode} ${tx.debit} ${tx.credit}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('visibleCount').textContent = filtered.length;
+      document.getElementById('totalCountFooter').textContent = state.transactions.length;
+
+      const tbody = document.getElementById('txTableBody');
+      tbody.innerHTML = filtered.map(tx => {
+        const realIndex = state.transactions.indexOf(tx) + 1;
+        const vchBadgeClass = tx.vchType === 'Receipt'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : tx.vchType === 'Contra'
+            ? 'bg-purple-50 text-purple-700 border-purple-200'
+            : 'bg-rose-50 text-rose-700 border-rose-200';
+
+        const isSuspense = tx.ledger.toLowerCase() === defaultSuspense;
+        const ledgerInputClass = isSuspense
+          ? 'bg-amber-50/60 border-amber-200 text-slate-700'
+          : 'bg-indigo-50/70 border-indigo-300 text-indigo-900 font-semibold';
+
+        return `
+          <tr class="hover:bg-slate-50/90 transition ${tx.selected ? 'bg-indigo-50/40' : ''}">
+            <td class="py-2 px-3">
+              <input type="checkbox" ${tx.selected ? 'checked' : ''} onchange="toggleRowSelect('${tx.id}', this.checked)"
+                class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            </td>
+            <td class="py-2 px-2 font-mono text-xs text-slate-400">${realIndex}</td>
+            <td class="py-2 px-2.5 font-mono text-xs text-slate-700 whitespace-nowrap">${escapeHtml(tx.dateDisplay)}</td>
+            <td class="py-2 px-2.5">
+              <select onchange="updateTxField('${tx.id}', 'vchType', this.value)"
+                class="text-[11px] font-semibold px-2 py-1 rounded-md border ${vchBadgeClass} focus:outline-none cursor-pointer">
+                <option value="Payment" ${tx.vchType === 'Payment' ? 'selected' : ''}>Payment</option>
+                <option value="Receipt" ${tx.vchType === 'Receipt' ? 'selected' : ''}>Receipt</option>
+                <option value="Contra" ${tx.vchType === 'Contra' ? 'selected' : ''}>Contra</option>
+              </select>
+            </td>
+            <td class="py-2 px-3">
+              <input type="text" value="${escapeHtml(tx.narration)}" onchange="updateTxField('${tx.id}', 'narration', this.value)"
+                class="w-full bg-transparent hover:bg-white focus:bg-white px-1.5 py-1 rounded border border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none text-xs text-slate-800" />
+            </td>
+            <td class="py-2 px-2.5">
+              <input type="text" value="${escapeHtml(tx.refNo)}" onchange="updateTxField('${tx.id}', 'refNo', this.value)"
+                class="w-full font-mono text-[11px] bg-transparent hover:bg-white focus:bg-white px-1.5 py-1 rounded border border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none text-slate-600" />
+            </td>
+            <td class="py-2 px-2.5">
+              <select onchange="updateTxField('${tx.id}', 'mode', this.value)"
+                class="text-[11px] bg-slate-100 text-slate-700 px-2 py-1 rounded border border-slate-200 focus:outline-none">
+                <option value="NEFT" ${tx.mode === 'NEFT' ? 'selected' : ''}>NEFT</option>
+                <option value="IMPS" ${tx.mode === 'IMPS' ? 'selected' : ''}>IMPS</option>
+                <option value="UPI" ${tx.mode === 'UPI' ? 'selected' : ''}>UPI</option>
+                <option value="RTGS" ${tx.mode === 'RTGS' ? 'selected' : ''}>RTGS</option>
+                <option value="Cheque" ${tx.mode === 'Cheque' ? 'selected' : ''}>Cheque</option>
+                <option value="Others" ${tx.mode === 'Others' ? 'selected' : ''}>Others</option>
+              </select>
+            </td>
+            <td class="py-2 px-2.5">
+              <input type="text" value="${escapeHtml(tx.ledger)}" onchange="updateTxLedger('${tx.id}', this.value)"
+                class="w-full text-xs px-2 py-1 rounded-md border ${ledgerInputClass} focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </td>
+            <td class="py-2 px-3 text-right font-mono text-xs tabular-nums ${tx.debit > 0 ? 'text-rose-600 font-semibold' : 'text-slate-300'}">
+              ${tx.debit > 0 ? tx.debit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}
+            </td>
+            <td class="py-2 px-3 text-right font-mono text-xs tabular-nums ${tx.credit > 0 ? 'text-emerald-600 font-semibold' : 'text-slate-300'}">
+              ${tx.credit > 0 ? tx.credit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-'}
+            </td>
+            <td class="py-2 px-3 text-right font-mono text-xs tabular-nums font-medium text-slate-700">
+              ${tx.balance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </td>
+            <td class="py-2 px-2 text-center">
+              <button type="button" onclick="deleteRow('${tx.id}')" title="Delete Transaction" class="text-slate-300 hover:text-rose-600 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+      updateBulkBar();
+    }
+
+    window.toggleRowSelect = function(id, checked) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (tx) tx.selected = checked;
+      updateBulkBar();
+    };
+
+    window.updateTxField = function(id, field, value) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (tx) {
+        tx[field] = value;
+        recalculateLedger();
+        renderTable();
+      }
+    };
+
+    window.updateTxLedger = function(id, value) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (tx) {
+        const clean = value.trim() || (document.getElementById('cfgSuspenseLedger').value.trim() || 'Suspense A/c');
+        tx.ledger = clean;
+        tx.isCustomMapped = clean.toLowerCase() !== (document.getElementById('cfgSuspenseLedger').value.trim() || 'Suspense A/c').toLowerCase();
+        const cashLedger = (document.getElementById('cfgCashLedger').value.trim() || 'Cash').toLowerCase();
+        if (clean.toLowerCase() === cashLedger) tx.vchType = 'Contra';
+        recalculateLedger();
+        renderTable();
+      }
+    };
+
+    window.deleteRow = function(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      recalculateLedger();
+      renderTable();
+    };
+
+    function updateBulkBar() {
+      const selected = state.transactions.filter(t => t.selected);
+      const bar = document.getElementById('bulkActionBar');
+      if (selected.length > 0) {
+        bar.classList.remove('hidden');
+        bar.classList.add('flex');
+        document.getElementById('selectedCountLabel').textContent = `${selected.length} selected`;
+      } else {
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+      }
+    }
+
+    // =========================================================================
+    // UNIVERSAL PARSING ENGINE (Excel / CSV / PDF)
+    // =========================================================================
+
+    async function handleFileUpload(file) {
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+      state.fileNameBase = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+      const badge = document.getElementById('loadedFileBadge');
+      badge.textContent = file.name;
+      badge.classList.remove('hidden');
+
+      try {
+        if (ext === 'pdf') {
+          showToast('Extracting transactions from PDF locally...', 'info');
+          await parsePdfFile(file);
+        } else if (['xlsx', 'xls', 'csv', 'txt'].includes(ext)) {
+          await parseSpreadsheetFile(file);
+        } else {
+          showToast('Unsupported format. Upload PDF, Excel (.xlsx/.xls), or CSV.', 'error');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error reading statement: ' + (err.message || 'Check file format'), 'error');
+      }
+    }
+
+    async function parseSpreadsheetFile(file) {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const grid = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+      extractAccountMetadataFromText(grid.slice(0, 15).map(r => r.join(' ')).join('\n'));
+      loadFromGrid(grid);
+    }
+
+    function extractAccountMetadataFromText(text) {
+      const accMatch = text.match(/(?:Account\s*(?:No|Number|#)|A\/c\s*No)[:\s.-]*([0-9]{9,18})/i);
+      if (accMatch && !document.getElementById('cfgAccountNo').value) {
+        document.getElementById('cfgAccountNo').value = accMatch[1];
+      }
+      const banks = [
+        'ICICI Bank', 'HDFC Bank', 'State Bank of India', 'SBI', 'Axis Bank',
+        'Kotak Mahindra Bank', 'Punjab National Bank', 'PNB', 'Union Bank',
+        'Yes Bank', 'Indian Overseas Bank', 'IOB', 'AU Small Finance Bank',
+        'IndusInd Bank', 'Bank of Baroda', 'Canara Bank', 'IDFC First Bank', 'Federal Bank'
+      ];
+      for (const b of banks) {
+        if (new RegExp(`\\b${b}\\b`, 'i').test(text)) {
+          if (!document.getElementById('cfgBankName').value) {
+            document.getElementById('cfgBankName').value = b;
+          }
+          break;
+        }
+      }
+    }
+
+    function loadFromGrid(grid) {
+      const cleanGrid = grid.filter(row => Array.isArray(row) && row.some(c => String(c).trim() !== ''));
+      if (cleanGrid.length === 0) {
+        showToast('No readable rows found.', 'error');
+        return;
+      }
+
+      state.rawGrid = cleanGrid;
+      document.getElementById('btnTriggerColumnMapper').classList.remove('hidden');
+
+      let headerIdx = 0;
+      let bestScore = -1;
+      for (let i = 0; i < Math.min(30, cleanGrid.length); i++) {
+        const rowStr = cleanGrid[i].map(c => String(c).toLowerCase()).join(' | ');
+        let score = 0;
+        if (rowStr.includes('date')) score += 3;
+        if (rowStr.includes('narration') || rowStr.includes('description') || rowStr.includes('particulars') || rowStr.includes('remarks')) score += 3;
+        if (rowStr.includes('withdrawal') || rowStr.includes('debit') || rowStr.includes('dr')) score += 2;
+        if (rowStr.includes('deposit') || rowStr.includes('credit') || rowStr.includes('cr')) score += 2;
+        if (rowStr.includes('balance')) score += 1;
+        if (score > bestScore) {
+          bestScore = score;
+          headerIdx = i;
+        }
+      }
+
+      const headers = cleanGrid[headerIdx].map(c => String(c).trim().toLowerCase());
+      const map = {
+        headerRow: headerIdx,
+        date: headers.findIndex(h => h.includes('tran') && h.includes('date')) !== -1
+          ? headers.findIndex(h => h.includes('tran') && h.includes('date'))
+          : headers.findIndex(h => h.includes('date')),
+        desc: headers.findIndex(h => h.includes('narration') || h.includes('description') || h.includes('particular') || h.includes('remark') || h.includes('detail')),
+        ref: headers.findIndex(h => h.includes('chq') || h.includes('cheque') || h.includes('ref') || h.includes('instrument')),
+        dr: headers.findIndex(h => h.includes('withdrawal') || h.includes('debit') || h === 'dr' || h.includes('(dr)')),
+        cr: headers.findIndex(h => h.includes('deposit') || h.includes('credit') || h === 'cr' || h.includes('(cr)')),
+        bal: headers.findIndex(h => h.includes('balance') || h.includes('closing')),
+        type: headers.findIndex(h => h === 'dr/cr' || h === 'type' || h === 'cr/dr' || h.includes('indicator'))
+      };
+
+      if (map.dr === -1 && map.cr === -1) {
+        const amtIdx = headers.findIndex(h => h.includes('amount'));
+        if (amtIdx !== -1) {
+          map.dr = amtIdx;
+          map.cr = amtIdx;
+        }
+      }
+
+      state.detectedColMap = map;
+      populateColumnMapperModal(cleanGrid, map);
+      applyGridColumnMap(cleanGrid, map);
+    }
+
+    function applyGridColumnMap(grid, map) {
+      const parsed = [];
+      for (let i = map.headerRow + 1; i < grid.length; i++) {
+        const row = grid[i];
+        const dateObj = parseIndianDate(row[map.date]);
+        if (!dateObj) continue;
+
+        const desc = map.desc !== -1 ? String(row[map.desc] || '').replace(/\s+/g, ' ').trim() : '';
+        if (!desc && !row[map.dr] && !row[map.cr]) continue;
+
+        let refNo = map.ref !== -1 ? String(row[map.ref] || '').trim() : '';
+        let debit = 0;
+        let credit = 0;
+
+        if (map.dr !== -1 && map.dr === map.cr) {
+          const rawAmt = parseAmount(row[map.dr]);
+          const typeStr = map.type !== -1 ? String(row[map.type] || '').toUpperCase() : '';
+          if (typeStr.includes('CR')) {
+            credit = Math.abs(rawAmt);
+          } else if (typeStr.includes('DR')) {
+            debit = Math.abs(rawAmt);
+          } else if (rawAmt < 0) {
+            debit = Math.abs(rawAmt);
+          } else {
+            credit = Math.abs(rawAmt);
+          }
+        } else {
+          debit = map.dr !== -1 ? Math.abs(parseAmount(row[map.dr])) : 0;
+          credit = map.cr !== -1 ? Math.abs(parseAmount(row[map.cr])) : 0;
+        }
+
+        if (debit === 0 && credit === 0) continue;
+
+        const hasBal = map.bal !== -1 && String(row[map.bal]).trim() !== '';
+        const stmtBal = hasBal ? parseAmount(row[map.bal]) : 0;
+
+        if (!refNo) {
+          const chqMatch = desc.match(/(?:CHQ|CHEQUE|CLG\/[^\/]+)\/(\d{4,8})/i);
+          if (chqMatch) refNo = chqMatch[1];
+        }
+
+        const tx = {
+          id: 'tx_' + Math.random().toString(36).slice(2, 10),
+          dateISO: dateObj.iso,
+          dateDisplay: dateObj.display,
+          vchType: credit > 0 ? 'Receipt' : 'Payment',
+          narration: desc || 'Bank Transaction',
+          refNo: refNo,
+          mode: detectPaymentMode(desc, refNo),
+          ledger: '',
+          debit: Number(debit.toFixed(2)),
+          credit: Number(credit.toFixed(2)),
+          balance: stmtBal,
+          statementBalance: stmtBal,
+          hasStatementBalance: hasBal,
+          selected: false,
+          isCustomMapped: false
+        };
+        classifyTransaction(tx);
+        parsed.push(tx);
+      }
+
+      if (parsed.length === 0) {
+        showToast('Could not auto-detect transactions. Use "Column Mapper" to select columns manually.', 'error');
+        openColumnMapper();
+        return;
+      }
+
+      state.transactions = parsed;
+      state.hasCustomOpening = false;
+      recalculateLedger();
+      renderTable();
+      showToast(`Loaded ${parsed.length} transactions successfully!`, 'success');
+    }
+
+    // Client-Side PDF Parser via PDF.js
+    async function parsePdfFile(file) {
+      if (!window.pdfjsLib) {
+        throw new Error('PDF.js library unavailable. Check network connection.');
+      }
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+      let fullText = '';
+      const allLines = [];
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const items = textContent.items.filter(it => it.str && it.str.trim() !== '');
+
+        fullText += items.map(it => it.str).join(' ') + '\n';
+
+        const rowsMap = [];
+        for (const item of items) {
+          const x = item.transform[4];
+          const y = item.transform[5];
+          let row = rowsMap.find(r => Math.abs(r.y - y) <= 4.5);
+          if (!row) {
+            row = { y, items: [] };
+            rowsMap.push(row);
+          }
+          row.items.push({ x, str: item.str.trim() });
+        }
+
+        rowsMap.sort((a, b) => b.y - a.y);
+
+        for (const r of rowsMap) {
+          r.items.sort((a, b) => a.x - b.x);
+          allLines.push(r.items);
+        }
+      }
+
+      extractAccountMetadataFromText(fullText);
+
+      let drX = null;
+      let crX = null;
+      let balX = null;
+
+      for (const line of allLines) {
+        const joined = line.map(i => i.str.toLowerCase()).join(' ');
+        if ((joined.includes('withdrawal') || joined.includes('debit')) && (joined.includes('deposit') || joined.includes('credit'))) {
+          for (const item of line) {
+            const low = item.str.toLowerCase();
+            if (low.includes('withdrawal') || low.includes('debit') || low === 'dr') drX = item.x;
+            if (low.includes('deposit') || low.includes('credit') || low === 'cr') crX = item.x;
+            if (low.includes('balance')) balX = item.x;
+          }
+          if (drX !== null && crX !== null) break;
+        }
+      }
+
+      const parsed = [];
+      let currentTx = null;
+      let prevBalance = null;
+
+      for (const line of allLines) {
+        const text = line.map(i => i.str).join(' ');
+        const obMatch = text.match(/(?:Opening\s*Balance|Brought\s*Forward|B\/F)[:\s]*(-?[\d,]+\.\d{2})/i);
+        if (obMatch) {
+          prevBalance = parseAmount(obMatch[1]);
+          break;
+        }
+      }
+
+      for (const line of allLines) {
+        const lineText = line.map(i => i.str).join(' ').trim();
+        if (/^(Page \d+ of \d+|Generated on:|Statement of transactions|Legends Used)/i.test(lineText)) continue;
+
+        let dateObj = null;
+        let dateItemIdx = -1;
+        for (let k = 0; k < Math.min(3, line.length); k++) {
+          const d = parseIndianDate(line[k].str);
+          if (d) {
+            dateObj = d;
+            dateItemIdx = k;
+            break;
+          }
+          if (k + 1 < line.length) {
+            const combined = parseIndianDate(`${line[k].str} ${line[k + 1].str}`);
+            if (combined) {
+              dateObj = combined;
+              dateItemIdx = k + 1;
+              break;
+            }
+          }
+        }
+
+        const moneyItems = line.filter(it => /^-?[\d,]*\d+\.\d{2}(?:\s*(?:Cr|Dr))?$/i.test(it.str.replace(/₹/g, '').trim()));
+
+        if (dateObj && moneyItems.length >= 1) {
+          if (currentTx) {
+            finalizePdfTx(currentTx, prevBalance);
+            if (currentTx.hasStatementBalance) prevBalance = currentTx.statementBalance;
+            parsed.push(currentTx);
+          }
+
+          const moneySet = new Set(moneyItems);
+          const descTokens = [];
+          let refNo = '';
+
+          for (let k = dateItemIdx + 1; k < line.length; k++) {
+            const it = line[k];
+            if (moneySet.has(it)) continue;
+            if (!refNo && (/^[A-Z]{1,4}\d{5,12}$/i.test(it.str) || /^\d{3,8}$/.test(it.str))) {
+              refNo = it.str;
+            } else {
+              descTokens.push(it.str);
+            }
+          }
+
+          currentTx = {
+            id: 'tx_' + Math.random().toString(36).slice(2, 10),
+            dateISO: dateObj.iso,
+            dateDisplay: dateObj.display,
+            narration: descTokens.join(' '),
+            refNo: refNo,
+            moneyItems: moneyItems,
+            drX,
+            crX,
+            balX,
+            debit: 0,
+            credit: 0,
+            statementBalance: 0,
+            hasStatementBalance: false,
+            selected: false,
+            isCustomMapped: false
+          };
+        } else if (currentTx) {
+          const moneySet = new Set(moneyItems);
+          if (moneyItems.length > 0 && currentTx.moneyItems.length === 0) {
+            currentTx.moneyItems.push(...moneyItems);
+          }
+          const extraText = line
+            .filter(it => !moneySet.has(it) && !/^(20\d{2})$/.test(it.str))
+            .map(it => it.str)
+            .join(' ');
+          if (extraText && !/^(S\.no|Transaction ID|Account type)/i.test(extraText)) {
+            currentTx.narration = `${currentTx.narration} ${extraText}`.replace(/\s+/g, ' ').trim();
+          }
+        }
+      }
+
+      if (currentTx) {
+        finalizePdfTx(currentTx, prevBalance);
+        parsed.push(currentTx);
+      }
+
+      if (parsed.length === 0) {
+        showToast('No tabular transactions detected in PDF. Try Excel/CSV export or paste rows.', 'error');
+        return;
+      }
+
+      state.transactions = parsed;
+      state.hasCustomOpening = false;
+      recalculateLedger();
+      renderTable();
+      showToast(`Extracted ${parsed.length} transactions from PDF!`, 'success');
+    }
+
+    function finalizePdfTx(tx, prevBalance) {
+      const mItems = tx.moneyItems || [];
+      if (mItems.length >= 2) {
+        const balItem = mItems[mItems.length - 1];
+        tx.statementBalance = parseAmount(balItem.str);
+        tx.hasStatementBalance = true;
+
+        const amtItem = mItems[mItems.length - 2];
+        const amtVal = Math.abs(parseAmount(amtItem.str));
+
+        if (prevBalance !== null) {
+          const diff = Number((tx.statementBalance - prevBalance).toFixed(2));
+          if (Math.abs(diff + amtVal) < 0.05) {
+            tx.debit = amtVal;
+          } else if (Math.abs(diff - amtVal) < 0.05) {
+            tx.credit = amtVal;
+          } else if (tx.drX !== null && tx.crX !== null) {
+            Math.abs(amtItem.x - tx.crX) < Math.abs(amtItem.x - tx.drX) ? (tx.credit = amtVal) : (tx.debit = amtVal);
+          } else {
+            tx.debit = amtVal;
+          }
+        } else if (tx.drX !== null && tx.crX !== null) {
+          Math.abs(amtItem.x - tx.crX) < Math.abs(amtItem.x - tx.drX) ? (tx.credit = amtVal) : (tx.debit = amtVal);
+        } else {
+          tx.debit = amtVal;
+        }
+      } else if (mItems.length === 1) {
+        const amtVal = Math.abs(parseAmount(mItems[0].str));
+        if (tx.drX !== null && tx.crX !== null) {
+          Math.abs(mItems[0].x - tx.crX) < Math.abs(mItems[0].x - tx.drX) ? (tx.credit = amtVal) : (tx.debit = amtVal);
+        } else {
+          tx.debit = amtVal;
+        }
+      }
+
+      tx.narration = (tx.narration || 'Bank Transaction').replace(/\s+/g, ' ').trim();
+      tx.mode = detectPaymentMode(tx.narration, tx.refNo);
+      classifyTransaction(tx);
+    }
+
+    // Column Mapper Modal Helpers
+    function populateColumnMapperModal(grid, map) {
+      const headerRowSel = document.getElementById('mapHeaderRow');
+      headerRowSel.innerHTML = grid.slice(0, 25).map((r, idx) =>
+        `<option value="${idx}" ${idx === map.headerRow ? 'selected' : ''}>Row ${idx + 1}: ${escapeHtml(r.slice(0, 4).join(' | ').slice(0, 55))}</option>`
+      ).join('');
+
+      const updateColOptions = (hIdx) => {
+        const cols = grid[hIdx] || [];
+        const opts = `<option value="-1">-- Not Mapped --</option>` + cols.map((c, idx) =>
+          `<option value="${idx}">Col ${idx + 1}: ${escapeHtml(String(c || '(Empty)').slice(0, 35))}</option>`
+        ).join('');
+
+        ['mapColDate', 'mapColDesc', 'mapColRef', 'mapColDr', 'mapColCr', 'mapColBal', 'mapColType'].forEach(id => {
+          document.getElementById(id).innerHTML = opts;
+        });
+
+        document.getElementById('mapColDate').value = map.date;
+        document.getElementById('mapColDesc').value = map.desc;
+        document.getElementById('mapColRef').value = map.ref;
+        document.getElementById('mapColDr').value = map.dr;
+        document.getElementById('mapColCr').value = map.cr;
+        document.getElementById('mapColBal').value = map.bal;
+        document.getElementById('mapColType').value = map.type;
+      };
+
+      updateColOptions(map.headerRow);
+      headerRowSel.onchange = () => updateColOptions(Number(headerRowSel.value));
+    }
+
+    function openColumnMapper() {
+      if (state.rawGrid.length > 0) {
+        document.getElementById('columnMapperModal').classList.remove('hidden');
+      }
+    }
+
+    window.closeModal = function(id) {
+      document.getElementById(id).classList.add('hidden');
+    };
+
+    // =========================================================================
+    // TALLY PRIME XML, EXCEL (.XLSX) & CSV EXPORTS
+    // =========================================================================
+
+    function exportToTallyXML() {
+      if (state.transactions.length === 0) {
+        showToast('No transactions loaded to export.', 'error');
+        return;
+      }
+
+      const bankLedgerInput = document.getElementById('cfgBankLedger');
+      const bankLedger = bankLedgerInput.value.trim();
+      if (!bankLedger) {
+        showToast('Please enter your Existing Bank Ledger in Tally before exporting XML.', 'error');
+        bankLedgerInput.focus();
+        bankLedgerInput.classList.add('ring-2', 'ring-rose-500', 'border-rose-500');
+        setTimeout(() => bankLedgerInput.classList.remove('ring-2', 'ring-rose-500', 'border-rose-500'), 2500);
+        return;
+      }
+
+      const companyName = document.getElementById('cfgCompanyName').value.trim();
+      const suspenseLedger = document.getElementById('cfgSuspenseLedger').value.trim() || 'Suspense A/c';
+      const createSuspenseMaster = document.getElementById('cfgCreateSuspenseMaster').checked;
+
+      let xml = `<?xml version="1.0" encoding="utf-8"?>\n`;
+      xml += `<ENVELOPE>\n`;
+      xml += `  <HEADER>\n`;
+      xml += `    <TALLYREQUEST>Import Data</TALLYREQUEST>\n`;
+      xml += `  </HEADER>\n`;
+      xml += `  <BODY>\n`;
+      xml += `    <IMPORTDATA>\n`;
+      xml += `      <REQUESTDESC>\n`;
+      xml += `        <REPORTNAME>Vouchers</REPORTNAME>\n`;
+      if (companyName) {
+        xml += `        <STATICVARIABLES>\n`;
+        xml += `          <SVCURRENTCOMPANY>${escapeXml(companyName)}</SVCURRENTCOMPANY>\n`;
+        xml += `        </STATICVARIABLES>\n`;
+      }
+      xml += `      </REQUESTDESC>\n`;
+      xml += `      <REQUESTDATA>\n`;
+
+      const usesSuspense = state.transactions.some(
+        tx => (tx.ledger.trim() || suspenseLedger).toLowerCase() === suspenseLedger.toLowerCase()
+      );
+
+      if (createSuspenseMaster && usesSuspense) {
+        xml += `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n`;
+        xml += `          <LEDGER NAME="${escapeXml(suspenseLedger)}" ACTION="Create">\n`;
+        xml += `            <NAME>${escapeXml(suspenseLedger)}</NAME>\n`;
+        xml += `            <PARENT>Suspense A/c</PARENT>\n`;
+        xml += `          </LEDGER>\n`;
+        xml += `        </TALLYMESSAGE>\n`;
+      }
+
+      state.transactions.forEach((tx, index) => {
+        const isReceipt = tx.credit > 0;
+        const amount = (isReceipt ? tx.credit : tx.debit).toFixed(2);
+        const vchType = tx.vchType || (isReceipt ? 'Receipt' : 'Payment');
+        const partyLedger = tx.ledger.trim() || suspenseLedger;
+        const instNo = tx.refNo ? tx.refNo.trim() : String(index + 1);
+        const txMode = tx.mode || 'Others';
+
+        const partyDeemedPos = isReceipt ? 'No' : 'Yes';
+        const partyAmount = isReceipt ? amount : `-${amount}`;
+
+        const bankDeemedPos = isReceipt ? 'Yes' : 'No';
+        const bankAmount = isReceipt ? `-${amount}` : amount;
+
+        xml += `        <TALLYMESSAGE xmlns:UDF="TallyUDF">\n`;
+        xml += `          <VOUCHER VCHTYPE="${escapeXml(vchType)}" ACTION="Create" OBJVIEW="Accounting Voucher View">\n`;
+        xml += `            <DATE>${escapeXml(tx.dateISO)}</DATE>\n`;
+        xml += `            <EFFECTIVEDATE>${escapeXml(tx.dateISO)}</EFFECTIVEDATE>\n`;
+        xml += `            <VOUCHERTYPENAME>${escapeXml(vchType)}</VOUCHERTYPENAME>\n`;
+        xml += `            <VOUCHERNUMBER>${index + 1}</VOUCHERNUMBER>\n`;
+        if (tx.refNo) {
+          xml += `            <REFERENCE>${escapeXml(tx.refNo)}</REFERENCE>\n`;
+        }
+        xml += `            <PARTYLEDGERNAME>${escapeXml(partyLedger)}</PARTYLEDGERNAME>\n`;
+        xml += `            <NARRATION>${escapeXml(tx.narration)}</NARRATION>\n`;
+        xml += `            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>\n`;
+        xml += `            <ALLLEDGERENTRIES.LIST>\n`;
+        xml += `              <LEDGERNAME>${escapeXml(partyLedger)}</LEDGERNAME>\n`;
+        xml += `              <ISDEEMEDPOSITIVE>${partyDeemedPos}</ISDEEMEDPOSITIVE>\n`;
+        xml += `              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>\n`;
+        xml += `              <AMOUNT>${partyAmount}</AMOUNT>\n`;
+        xml += `            </ALLLEDGERENTRIES.LIST>\n`;
+        xml += `            <ALLLEDGERENTRIES.LIST>\n`;
+        xml += `              <LEDGERNAME>${escapeXml(bankLedger)}</LEDGERNAME>\n`;
+        xml += `              <ISDEEMEDPOSITIVE>${bankDeemedPos}</ISDEEMEDPOSITIVE>\n`;
+        xml += `              <ISPARTYLEDGER>No</ISPARTYLEDGER>\n`;
+        xml += `              <AMOUNT>${bankAmount}</AMOUNT>\n`;
+        xml += `              <BANKALLOCATIONS.LIST>\n`;
+        xml += `                <DATE>${escapeXml(tx.dateISO)}</DATE>\n`;
+        xml += `                <INSTRUMENTDATE>${escapeXml(tx.dateISO)}</INSTRUMENTDATE>\n`;
+        xml += `                <INSTRUMENTNUMBER>${escapeXml(instNo)}</INSTRUMENTNUMBER>\n`;
+        xml += `                <TRANSACTIONTYPE>${escapeXml(txMode)}</TRANSACTIONTYPE>\n`;
+        xml += `                <PAYMENTFAVOURING>${escapeXml(partyLedger)}</PAYMENTFAVOURING>\n`;
+        xml += `                <STATUS>No</STATUS>\n`;
+        xml += `                <AMOUNT>${bankAmount}</AMOUNT>\n`;
+        xml += `              </BANKALLOCATIONS.LIST>\n`;
+        xml += `            </ALLLEDGERENTRIES.LIST>\n`;
+        xml += `          </VOUCHER>\n`;
+        xml += `        </TALLYMESSAGE>\n`;
+      });
+
+      xml += `      </REQUESTDATA>\n`;
+      xml += `    </IMPORTDATA>\n`;
+      xml += `  </BODY>\n`;
+      xml += `</ENVELOPE>\n`;
+
+      const cleanBankSlug = bankLedger.replace(/[^a-zA-Z0-9_-]/g, '_');
+      downloadBlob(xml, `${cleanBankSlug}_Tally_Vouchers.xml`, 'application/xml;charset=utf-8');
+      showToast(`Tally XML exported (${state.transactions.length} vouchers mapped to "${bankLedger}")!`, 'success');
+    }
+
+    function exportToExcel() {
+      if (state.transactions.length === 0) return;
+      const rows = state.transactions.map((tx, idx) => ({
+        'S.No': idx + 1,
+        'Date': tx.dateDisplay,
+        'Voucher Type': tx.vchType,
+        'Narration': tx.narration,
+        'Cheque / Ref No': tx.refNo,
+        'Payment Mode': tx.mode,
+        'Mapped Tally Ledger': tx.ledger,
+        'Withdrawal (Dr)': tx.debit || '',
+        'Deposit (Cr)': tx.credit || '',
+        'Running Balance': tx.balance
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [
+        { wch: 6 }, { wch: 13 }, { wch: 13 }, { wch: 46 }, { wch: 16 },
+        { wch: 13 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 18 }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Bank Statement');
+      XLSX.writeFile(wb, `${state.fileNameBase}_Cleaned.xlsx`);
+      showToast('Excel workbook exported!', 'success');
+    }
+
+    function exportToCSV() {
+      if (state.transactions.length === 0) return;
+      const rows = state.transactions.map((tx, idx) => ({
+        'S.No': idx + 1,
+        'Date': tx.dateDisplay,
+        'Voucher Type': tx.vchType,
+        'Narration': tx.narration,
+        'Cheque / Ref No': tx.refNo,
+        'Payment Mode': tx.mode,
+        'Mapped Tally Ledger': tx.ledger,
+        'Withdrawal (Dr)': tx.debit || 0,
+        'Deposit (Cr)': tx.credit || 0,
+        'Balance': tx.balance
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const csv = XLSX.utils.sheet_to_csv(ws);
+      downloadBlob(csv, `${state.fileNameBase}_Cleaned.csv`, 'text/csv;charset=utf-8');
+      showToast('CSV file exported!', 'success');
+    }
+
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 100% SYNTHETIC DUMMY DATA GENERATOR (ON-DEMAND ONLY)
+    // =========================================================================
+
+    function loadDummySample() {
+      const dummyCompanies = [
+        'METRO TRADING CO',
+        'ZENITH FABRICS PVT LTD',
+        'ORBIT LOGISTICS',
+        'CREST HARDWARE STORES',
+        'SUMMIT PACKAGING LTD'
+      ];
+      const dummyBanks = [
+        { name: 'HDFC Bank', ledger: 'HDFC Bank Current A/c', prefix: '502000' },
+        { name: 'State Bank of India', ledger: 'SBI Current A/c', prefix: '389102' },
+        { name: 'Axis Bank', ledger: 'Axis Bank A/c', prefix: '918020' },
+        { name: 'Kotak Mahindra Bank', ledger: 'Kotak Bank Current A/c', prefix: '441209' }
+      ];
+      const counterparties = [
+        'ALPHA TRADERS',
+        'BLUE STAR ENTERPRISES',
+        'PRIME SOLUTIONS',
+        'DELTA CORPORATION',
+        'OMEGA DISTRIBUTORS',
+        'STARLIGHT AGENCY'
+      ];
+
+      const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+      const pick = (arr) => arr[randInt(0, arr.length - 1)];
+
+      const company = pick(dummyCompanies);
+      const bank = pick(dummyBanks);
+      const accountNo = bank.prefix + String(randInt(100000, 999999));
+
+      document.getElementById('cfgCompanyName').value = company;
+      document.getElementById('cfgBankLedger').value = bank.ledger;
+      document.getElementById('cfgBankName').value = bank.name;
+      document.getElementById('cfgAccountNo').value = accountNo;
+      state.fileNameBase = 'Dummy_Bank_Statement';
+
+      const badge = document.getElementById('loadedFileBadge');
+      badge.textContent = `Dummy_${bank.name.replace(/\s+/g, '')}_${accountNo.slice(-4)}.pdf`;
+      badge.classList.remove('hidden');
+
+      const txCount = randInt(9, 13);
+      let day = randInt(1, 3);
+      let month = randInt(4, 8);
+      const year = 2026;
+      let runningBal = Number((randInt(180000, 550000) + randInt(0, 99) / 100).toFixed(2));
+
+      const rows = [
+        ['Date', 'Ref No', 'Description', 'Withdrawal (Dr)', 'Deposit (Cr)', 'Balance']
+      ];
+
+      for (let i = 0; i < txCount; i++) {
+        day += randInt(1, 4);
+        if (day > 28) {
+          day = randInt(1, 5);
+          month = month >= 12 ? 4 : month + 1;
+        }
+        const dateStr = `${String(day).padStart(2, '0')}-${String(month).padStart(2, '0')}-${year}`;
+
+        if (i === 3) {
+          const cashAmt = randInt(2, 4) * 10000;
+          runningBal = Number((runningBal - cashAmt).toFixed(2));
+          rows.push([
+            dateStr,
+            String(randInt(100100, 999999)),
+            'CASH PAID:SELF ATM WITHDRAWAL',
+            cashAmt.toFixed(2),
+            '',
+            runningBal
+          ]);
+          continue;
+        }
+
+        if (i === txCount - 1) {
+          const feeAmt = 118.00;
+          runningBal = Number((runningBal - feeAmt).toFixed(2));
+          rows.push([
+            dateStr,
+            `CHG${randInt(100000, 999999)}`,
+            'BANK CHARGES + GST',
+            feeAmt.toFixed(2),
+            '',
+            runningBal
+          ]);
+          continue;
+        }
+
+        const isCredit = i === 0 ? true : Math.random() > 0.52;
+        const amount = Number((randInt(10, 180) * 500 + (Math.random() > 0.65 ? randInt(10, 90) / 100 : 0)).toFixed(2));
+        const party = pick(counterparties);
+        const modeRoll = randInt(1, 4);
+
+        let refNo = '';
+        let desc = '';
+
+        if (modeRoll === 1) {
+          refNo = `UTR${randInt(1000000000, 9999999999)}`;
+          desc = `NEFT/${refNo}/${party}`;
+        } else if (modeRoll === 2) {
+          refNo = `IMPS${randInt(1000000000, 9999999999)}`;
+          desc = `IMPS/${refNo}/${party}`;
+        } else if (modeRoll === 3) {
+          refNo = String(randInt(100000000000, 999999999999));
+          desc = `UPI/${refNo}/vendor@okaxis`;
+        } else {
+          refNo = String(randInt(100000, 999999)).padStart(6, '0');
+          desc = `CLG/${party}/${refNo}`;
+        }
+
+        if (isCredit) {
+          runningBal = Number((runningBal + amount).toFixed(2));
+          rows.push([dateStr, refNo, desc, '', amount, runningBal]);
+        } else {
+          runningBal = Number((runningBal - amount).toFixed(2));
+          rows.push([dateStr, refNo, desc, amount, '', runningBal]);
+        }
+      }
+
+      loadFromGrid(rows);
+      showToast(`Generated ${txCount} synthetic dummy transactions for ${company}.`, 'info');
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderRules();
+
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+
+      dropZone.addEventListener('click', (e) => {
+        if (e.target.id !== 'btnTriggerColumnMapper') fileInput.click();
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dropzone-active');
+      });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dropzone-active'));
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dropzone-active');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFileUpload(e.dataTransfer.files[0]);
+        }
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+        }
+      });
+
+      document.getElementById('btnTriggerColumnMapper').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openColumnMapper();
+      });
+
+      document.getElementById('btnApplyColumnMap').addEventListener('click', () => {
+        const map = {
+          headerRow: Number(document.getElementById('mapHeaderRow').value),
+          date: Number(document.getElementById('mapColDate').value),
+          desc: Number(document.getElementById('mapColDesc').value),
+          ref: Number(document.getElementById('mapColRef').value),
+          dr: Number(document.getElementById('mapColDr').value),
+          cr: Number(document.getElementById('mapColCr').value),
+          bal: Number(document.getElementById('mapColBal').value),
+          type: Number(document.getElementById('mapColType').value)
+        };
+        applyGridColumnMap(state.rawGrid, map);
+        closeModal('columnMapperModal');
+      });
+
+      // Export dropdown toggle
+      const btnDownloadMenu = document.getElementById('btnDownloadMenu');
+      const downloadDropdown = document.getElementById('downloadDropdown');
+      btnDownloadMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        downloadDropdown.classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => downloadDropdown.classList.add('hidden'));
+
+      document.getElementById('exportTallyXml').addEventListener('click', exportToTallyXML);
+      document.getElementById('exportExcel').addEventListener('click', exportToExcel);
+      document.getElementById('exportCsv').addEventListener('click', exportToCSV);
+
+      // Dummy Sample & Modals
+      document.getElementById('btnLoadDummy').addEventListener('click', loadDummySample);
+      document.getElementById('btnTallyGuide').addEventListener('click', () => document.getElementById('tallyGuideModal').classList.remove('hidden'));
+      document.getElementById('btnPasteModal').addEventListener('click', () => document.getElementById('pasteModal').classList.remove('hidden'));
+
+      document.getElementById('btnParsePasted').addEventListener('click', () => {
+        const raw = document.getElementById('pasteTextarea').value.trim();
+        if (!raw) return;
+        const lines = raw.split(/\r?\n/).map(line => line.includes('\t') ? line.split('\t') : line.split(','));
+        state.fileNameBase = 'Pasted_Bank_Statement';
+        loadFromGrid(lines);
+        closeModal('pasteModal');
+      });
+
+      // Opening Balance Edit
+      document.getElementById('btnEditOpening').addEventListener('click', () => {
+        document.getElementById('inputOpeningBal').value = state.openingBalance;
+        document.getElementById('openingBalModal').classList.remove('hidden');
+      });
+      document.getElementById('btnSaveOpeningBal').addEventListener('click', () => {
+        state.openingBalance = parseFloat(document.getElementById('inputOpeningBal').value) || 0;
+        state.hasCustomOpening = true;
+        recalculateLedger();
+        renderTable();
+        closeModal('openingBalModal');
+      });
+
+      // Re-apply Default Ledger & Contra Toggle
+      document.getElementById('btnApplyDefaultLedger').addEventListener('click', () => {
+        state.transactions.forEach(tx => {
+          tx.isCustomMapped = false;
+          classifyTransaction(tx);
+        });
+        recalculateLedger();
+        renderTable();
+        showToast('Re-applied default Suspense ledger & rules to all rows.', 'info');
+      });
+
+      document.getElementById('cfgContraCash').addEventListener('change', (e) => {
+        document.getElementById('cashLedgerRow').style.opacity = e.target.checked ? '1' : '0.4';
+        state.transactions.forEach(tx => classifyTransaction(tx));
+        recalculateLedger();
+        renderTable();
+      });
+
+      // Keyword Rules
+      document.getElementById('btnAddRule').addEventListener('click', () => {
+        const kw = document.getElementById('ruleKeywordInput').value.trim();
+        const ld = document.getElementById('ruleLedgerInput').value.trim();
+        if (!kw || !ld) {
+          showToast('Enter both a keyword and target Tally ledger name.', 'error');
+          return;
+        }
+        state.rules.push({ id: 'r_' + Date.now(), keyword: kw, ledger: ld });
+        document.getElementById('ruleKeywordInput').value = '';
+        document.getElementById('ruleLedgerInput').value = '';
+        renderRules();
+      });
+
+      document.getElementById('btnRunRules').addEventListener('click', () => {
+        state.transactions.forEach(tx => classifyTransaction(tx));
+        recalculateLedger();
+        renderTable();
+        showToast('Applied keyword rules to transactions.', 'success');
+      });
+
+      // Search & Filter
+      document.getElementById('searchInput').addEventListener('input', renderTable);
+      document.getElementById('filterType').addEventListener('change', renderTable);
+
+      // Select All & Bulk Actions
+      document.getElementById('selectAllCheckbox').addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        state.transactions.forEach(tx => tx.selected = checked);
+        renderTable();
+      });
+
+      document.getElementById('btnBulkAssign').addEventListener('click', () => {
+        const targetLedger = document.getElementById('bulkLedgerInput').value.trim();
+        if (!targetLedger) {
+          showToast('Enter a Tally ledger name to assign.', 'error');
+          return;
+        }
+        const defaultSuspense = (document.getElementById('cfgSuspenseLedger').value.trim() || 'Suspense A/c').toLowerCase();
+        const cashLedger = (document.getElementById('cfgCashLedger').value.trim() || 'Cash').toLowerCase();
+
+        state.transactions.forEach(tx => {
+          if (tx.selected) {
+            tx.ledger = targetLedger;
+            tx.isCustomMapped = targetLedger.toLowerCase() !== defaultSuspense;
+            if (targetLedger.toLowerCase() === cashLedger) tx.vchType = 'Contra';
+            tx.selected = false;
+          }
+        });
+        document.getElementById('selectAllCheckbox').checked = false;
+        document.getElementById('bulkLedgerInput').value = '';
+        recalculateLedger();
+        renderTable();
+        showToast(`Assigned selected rows to "${targetLedger}".`, 'success');
+      });
+
+      document.getElementById('btnBulkDelete').addEventListener('click', () => {
+        state.transactions = state.transactions.filter(t => !t.selected);
+        document.getElementById('selectAllCheckbox').checked = false;
+        recalculateLedger();
+        renderTable();
+      });
+
+      // Add Manual Row & Clear All
+      document.getElementById('btnAddRow').addEventListener('click', () => {
+        const today = new Date();
+        const y = today.getFullYear();
+        const m = String(today.getMonth() + 1).padStart(2, '0');
+        const d = String(today.getDate()).padStart(2, '0');
+        const suspenseLedger = document.getElementById('cfgSuspenseLedger').value.trim() || 'Suspense A/c';
+
+        state.transactions.push({
+          id: 'tx_' + Math.random().toString(36).slice(2, 10),
+          dateISO: `${y}${m}${d}`,
+          dateDisplay: `${d}-${m}-${y}`,
+          vchType: 'Payment',
+          narration: 'Manual Entry',
+          refNo: '',
+          mode: 'Others',
+          ledger: suspenseLedger,
+          debit: 0,
+          credit: 0,
+          balance: 0,
+          statementBalance: 0,
+          hasStatementBalance: false,
+          selected: false,
+          isCustomMapped: false
+        });
+        recalculateLedger();
+        renderTable();
+      });
+
+      document.getElementById('btnClearAll').addEventListener('click', () => {
+        state.transactions = [];
+        state.rawGrid = [];
+        state.hasCustomOpening = false;
+        document.getElementById('loadedFileBadge').classList.add('hidden');
+        document.getElementById('btnTriggerColumnMapper').classList.add('hidden');
+        recalculateLedger();
+        renderTable();
+      });
+    });
+  </script>
+</body>
+</html>
